@@ -159,6 +159,25 @@ Test("truncated raster image keeps complete rows and does not throw", () =>
     Eq(2, r.Receipts[0].Blocks.OfType<ImageBlock>().Single().Height);
 });
 
+Test("GS U B band mode: ESC J after each raster does not add a gap", () =>
+{
+    var band = Bytes(GS, 'v', '0', 0, 1, 0, 24, 0, Enumerable.Repeat((byte)0xFF, 24).ToArray(), ESC, 'J', 24);
+    var last = Bytes(GS, 'v', '0', 0, 1, 0, 1, 0, 0xFF, ESC, 'J', 24);
+    var r = Parse(Bytes(ESC, '@', GS, 'U', 'B', 1, 24, ESC, 'a', 0, band, band, last, ESC, 'J', 24));
+    Eq(0, r.Warnings.Count);
+    var blocks = r.Receipts[0].Blocks;
+    Eq(3, blocks.OfType<ImageBlock>().Count());
+    Eq(0, blocks.OfType<TextLine>().Count());              // the 'B' is an argument, not text
+    Eq(23 + 24, blocks.OfType<FeedBlock>().Sum(f => f.Dots));   // only the feed beyond the images remains
+});
+
+Test("without band mode, and after ESC @, ESC J still feeds after a raster", () =>
+{
+    var band = Bytes(GS, 'v', '0', 0, 1, 0, 1, 0, 0xFF, ESC, 'J', 24);
+    Eq(24, Parse(band).Receipts[0].Blocks.OfType<FeedBlock>().Single().Dots);
+    Eq(24, Parse(Bytes(GS, 'U', 'B', 1, 24, ESC, '@', band)).Receipts[0].Blocks.OfType<FeedBlock>().Single().Dots);
+});
+
 Test("ESC * bit image renders and swallows following LF", () =>
 {
     var r = Parse(Bytes(ESC, '*', 0, 2, 0, 0xFF, 0x0F, "\n", "After\n"));
@@ -395,6 +414,8 @@ Test("query bytes inside image data or text arguments are not answered", () =>
     // ESC t 0x10 (code page argument) then a real query
     var r2 = Reply(PrinterState.Online, Bytes(ESC, 't', 0x10, 0x10, 0x04, 1));
     Eq(1, r2.Length);
+    // GS U B arguments that look like the start of a query
+    Eq(0, Reply(PrinterState.Online, Bytes(GS, 'U', 'B', 1, 0x10, 0x04, 1)).Length);
     // barcode data containing GS r 1 after GS k
     var r3 = Reply(PrinterState.Online, Bytes(GS, 'k', 4, GS, 'r', 1, 0, "text\n"));
     Eq(0, r3.Length);

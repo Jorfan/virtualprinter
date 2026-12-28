@@ -177,6 +177,14 @@ public sealed class StatusResponder
                     _pos += len;
                     return true;
                 }
+            case 'U':          // GS U B n h (Xprinter band mode)
+                {
+                    if (Avail < 3) return false;
+                    int len = _buf[_pos + 2] == 'B' ? 5 : 3;
+                    if (Avail < len) return false;
+                    _pos += len;
+                    return true;
+                }
             case '!': case 'B': case 'H': case 'h': case 'w': case 'f':
                 if (Avail < 3) return false;
                 _pos += 3;

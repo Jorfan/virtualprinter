@@ -83,7 +83,7 @@ to reach a LAN address, and you may need to allow the port through Windows Firew
 | Style | `ESC E` / `ESC G` bold, `ESC -` underline, `GS !` / `ESC !` double width and height, `GS B` inverted, `ESC a` alignment |
 | Spacing | `ESC 2`, `ESC 3`, `ESC d`, `ESC J` |
 | Cut | `GS V`, `ESC i`, `ESC m` (one preview per cut) |
-| Graphics | `GS v 0` raster images, `ESC *` column bit images |
+| Graphics | `GS v 0` raster images, `ESC *` column bit images, `GS U B` band mode (Xprinter XP-80 driver) |
 | 2D / 1D codes | `GS ( k` QR codes; `GS k` UPC-A, EAN-13, EAN-8, Code 39, ITF, Codabar, Code 128 (UPC-E and Code 93 show a placeholder) |
 | Status | `DLE EOT 1-4`, `GS r 1/2`, `GS I n`, `ESC v`, `GS a n` |
 
