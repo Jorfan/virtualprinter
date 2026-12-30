@@ -32,6 +32,10 @@ public sealed class EscPosParser
     private bool _bold, _invert, _fontB;
     private int _underline, _wMul = 1, _hMul = 1, _spacing = DefaultSpacing, _escT;
 
+    // Band mode (GS U B, sent by the Xprinter XP-80 driver): rasters do not advance the paper, the ESC J after each does.
+    private bool _bandMode;
+    private int _bandDots;     // height of the last band not yet covered by a feed
+
     // Barcode / QR state
     private int _bcHeight = 162, _bcWidth = 3, _bcHri;
     private bool _bcHriFontB;
@@ -154,6 +158,7 @@ public sealed class EscPosParser
 
     private void AddRun(string text, int cellWidth)
     {
+        _bandDots = 0;
         if (_line.Count == 0) { _lineAlign = _align; _lineHeight = 0; }
         _line.Add(new Run(text, _bold, _underline, _invert, _fontB, _wMul, _hMul));
         _lineWidth += cellWidth * text.Length;
@@ -162,6 +167,7 @@ public sealed class EscPosParser
 
     private void NewLine()
     {
+        _bandDots = 0;
         if (_line.Count == 0)
             _blocks.Add(new TextLine(_align, Array.Empty<Run>(), _spacing + (_hMul - 1) * FontHeight(_fontB)));
         else
@@ -182,6 +188,9 @@ public sealed class EscPosParser
     private void Feed(int dots)
     {
         BeginBlock();
+        int covered = Math.Min(dots, _bandDots);   // the band image already takes up this much paper
+        _bandDots -= covered;
+        dots -= covered;
         if (dots > 0) _blocks.Add(new FeedBlock(dots));
     }
 
@@ -196,6 +205,7 @@ public sealed class EscPosParser
         bool hasContent = _blocks.Any(b => b is not FeedBlock && !(b is TextLine t && t.Runs.Count == 0));
         if (hasContent) _receipts.Add(new Receipt(_blocks));
         _blocks = new List<Block>();
+        _bandDots = 0;
     }
 
     private void ResetState()
@@ -206,6 +216,8 @@ public sealed class EscPosParser
         _wMul = _hMul = 1;
         _spacing = DefaultSpacing;
         _escT = 0;
+        _bandMode = false;
+        _bandDots = 0;
     }
 
     // ---- ESC -------------------------------------------------------------------------------
@@ -317,6 +329,7 @@ public sealed class EscPosParser
                 if (n >= 0) Cut();
                 break;
             case 'v': RasterImage(); break;
+            case 'U': BandMode(at); break;
             case 'k': Barcode(); break;
             case '(': FunctionBlock(); break;
             case '8': FunctionBlock8(); break;
@@ -329,6 +342,21 @@ public sealed class EscPosParser
             case '*': { int x = Next(), y = Next(); if (x >= 0 && y >= 0) Skip(x * y * 8); break; }
             default: Warn($"Unknown GS 0x{c:X2} at offset {at}"); break;
         }
+    }
+
+    /// <summary>
+    /// GS U B n h: vendor command seen at the start of Xprinter XP-80 driver jobs (1D 55 42 01 18). It is undocumented;
+    /// the meaning is inferred from those jobs, which send h-dot rasters each followed by ESC J h.
+    /// </summary>
+    private void BandMode(int at)
+    {
+        int sub = Next();
+        if (sub < 0) return;
+        if (sub != 'B') { Warn($"Unknown GS U 0x{sub:X2} at offset {at}"); return; }
+        int n = Next(), h = Next();
+        if (h < 0) return;
+        _bandMode = (n & 1) != 0;
+        _bandDots = 0;
     }
 
     /// <summary>GS v 0 m xL xH yL yH d...: raster bit image.</summary>
@@ -351,6 +379,7 @@ public sealed class EscPosParser
 
         BeginBlock();
         _blocks.Add(new ImageBlock(_align, wBytes * 8, rows, data, (m & 1) != 0 ? 2 : 1, (m & 2) != 0 ? 2 : 1));
+        _bandDots = _bandMode ? rows * ((m & 2) != 0 ? 2 : 1) : 0;
     }
 
     /// <summary>GS k: barcode, in "terminated by NUL" (m 0-6) or "length prefixed" (m 65-73) form.</summary>
